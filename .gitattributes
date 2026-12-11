@@ -1,0 +1,6 @@
+# Check out every text file with LF line endings, on every platform.
+#
+# The repository stores all files with LF. On Windows, git's core.autocrlf
+# setting would otherwise turn them into CRLF in the working tree, and the
+# MSYS2 build tools and diff/patch then see different bytes than git does.
+* text=auto eol=lf

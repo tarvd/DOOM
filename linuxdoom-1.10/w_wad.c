@@ -34,8 +34,12 @@ rcsid[] = "$Id: w_wad.c,v 1.5 1997/02/03 16:47:57 b1 Exp $";
 #include <malloc.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#ifndef SDL_PORT
 #include <alloca.h>
+#endif
+#ifndef O_BINARY
 #define O_BINARY		0
+#endif
 #endif
 
 #include "doomtype.h"
@@ -66,11 +70,17 @@ void**			lumpcache;
 
 #define strcmpi	strcasecmp
 
+#ifdef SDL_PORT
+#include <io.h>
+#else
 void strupr (char* s)
 {
     while (*s) { *s = toupper(*s); s++; }
 }
 
+#endif
+
+#ifndef SDL_PORT
 int filelength (int handle) 
 { 
     struct stat	fileinfo;
@@ -80,6 +90,7 @@ int filelength (int handle)
 
     return fileinfo.st_size;
 }
+#endif
 
 
 void

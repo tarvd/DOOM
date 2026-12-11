@@ -23,7 +23,11 @@
 #ifndef __M_BBOX__
 #define __M_BBOX__
 
+#ifdef SDL_PORT
+#include "doomtype.h"
+#else
 #include <values.h>
+#endif
 
 #include "m_fixed.h"
 

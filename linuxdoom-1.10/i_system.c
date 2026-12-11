@@ -129,7 +129,14 @@ void I_Quit (void)
 
 void I_WaitVBL(int count)
 {
-    SDL_Delay (count * (1000/70));
+    Uint32	end = SDL_GetTicks () + count * (1000/70);
+
+    while ((Sint32) (end - SDL_GetTicks ()) > 0)
+    {
+	I_UpdateSound ();
+	I_SubmitSound ();
+	SDL_Delay (5);
+    }
 }
 
 void I_BeginRead(void)

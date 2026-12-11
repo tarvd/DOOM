@@ -447,6 +447,7 @@ void I_SetSfxVolume(int volume)
   snd_SfxVolume = volume;
 }
 
+#ifndef SDL_PORT
 // MUSIC API - dummy. Some code from DOS version.
 void I_SetMusicVolume(int volume)
 {
@@ -455,6 +456,7 @@ void I_SetMusicVolume(int volume)
   // Now set volume on output device.
   // Whatever( snd_MusciVolume );
 }
+#endif
 
 
 //
@@ -896,6 +898,7 @@ I_InitSound()
 // Still no music done.
 // Remains. Dummies.
 //
+#ifndef SDL_PORT
 void I_InitMusic(void)		{ }
 void I_ShutdownMusic(void)	{ }
 
@@ -951,6 +954,7 @@ int I_QrySongPlaying(int handle)
   handle = 0;
   return looping || musicdies > gametic;
 }
+#endif
 
 
 

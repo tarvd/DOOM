@@ -111,6 +111,7 @@ void I_SDLInit (Uint32 flags)
 void I_Init (void)
 {
     I_InitSound();
+    I_InitMusic();
     //  I_InitGraphics();
 }
 

@@ -4,7 +4,7 @@ CFLAGS = -std=gnu17 -g -O2 -Wall -DNORMALUNIX -DSDL_PORT \
 	-I$(MSYSTEM_PREFIX)/include/SDL2 -MMD -MP
 
 LDFLAGS = -L$(MSYSTEM_PREFIX)/lib
-LIBS = -lSDL2 -lm
+LIBS = -lSDL2_mixer -lSDL2 -lm
 
 SRCS = $(wildcard *.c)
 OBJS = $(patsubst %.c,obj/%.o,$(SRCS))

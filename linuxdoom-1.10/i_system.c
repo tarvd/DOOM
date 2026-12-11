@@ -23,14 +23,12 @@
 static const char
 rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 
-
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-
 #include <stdarg.h>
-#include <sys/time.h>
-#include <unistd.h>
+
+#include "i_sdl.h"
 
 #include "doomdef.h"
 #include "m_misc.h"
@@ -40,12 +38,7 @@ rcsid[] = "$Id: m_bbox.c,v 1.1 1997/02/03 22:45:10 b1 Exp $";
 #include "d_net.h"
 #include "g_game.h"
 
-#ifdef __GNUG__
-#pragma implementation "i_system.h"
-#endif
 #include "i_system.h"
-
-
 
 
 int	mb_used = 6;
@@ -83,22 +76,33 @@ byte* I_ZoneBase (int*	size)
 
 //
 // I_GetTime
-// returns time in 1/70th second tics
 //
 int  I_GetTime (void)
 {
-    struct timeval	tp;
-    struct timezone	tzp;
-    int			newtics;
-    static int		basetime=0;
-  
-    gettimeofday(&tp, &tzp);
+    static Uint32	basetime = 0;
+    Uint32		now;
+
+    now = SDL_GetTicks ();
     if (!basetime)
-	basetime = tp.tv_sec;
-    newtics = (tp.tv_sec-basetime)*TICRATE + tp.tv_usec*TICRATE/1000000;
-    return newtics;
+	basetime = now;
+    return (int) (((now - basetime) * (Uint64) TICRATE) / 1000);
 }
 
+
+
+void I_SDLInit (Uint32 flags)
+{
+    static int	ready = 0;
+
+    if (!ready)
+    {
+	SDL_SetMainReady ();
+	ready = 1;
+    }
+
+    if (SDL_InitSubSystem (flags) != 0)
+	I_Error ("SDL_InitSubSystem failed: %s", SDL_GetError ());
+}
 
 
 //
@@ -125,15 +129,7 @@ void I_Quit (void)
 
 void I_WaitVBL(int count)
 {
-#ifdef SGI
-    sginap(1);                                           
-#else
-#ifdef SUN
-    sleep(0);
-#else
-    usleep (count * (1000000/70) );                                
-#endif
-#endif
+    SDL_Delay (count * (1000/70));
 }
 
 void I_BeginRead(void)
@@ -147,7 +143,7 @@ void I_EndRead(void)
 byte*	I_AllocLow(int length)
 {
     byte*	mem;
-        
+
     mem = (byte *)malloc (length);
     memset (mem,0,length);
     return mem;
@@ -162,15 +158,17 @@ extern boolean demorecording;
 void I_Error (char *error, ...)
 {
     va_list	argptr;
+    char	message[512];
 
     // Message first.
     va_start (argptr,error);
-    fprintf (stderr, "Error: ");
-    vfprintf (stderr,error,argptr);
-    fprintf (stderr, "\n");
+    vsnprintf (message, sizeof(message), error, argptr);
     va_end (argptr);
 
+    fprintf (stderr, "Error: %s\n", message);
     fflush( stderr );
+
+    SDL_ShowSimpleMessageBox (SDL_MESSAGEBOX_ERROR, "DOOM", message, NULL);
 
     // Shutdown. Here might be other errors.
     if (demorecording)
@@ -178,6 +176,6 @@ void I_Error (char *error, ...)
 
     D_QuitNetGame ();
     I_ShutdownGraphics();
-    
+
     exit(-1);
 }

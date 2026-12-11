@@ -1,0 +1,26 @@
+CC = gcc
+
+CFLAGS = -std=gnu17 -g -O2 -Wall -DNORMALUNIX -DSDL_PORT \
+	-I$(MSYSTEM_PREFIX)/include/SDL2 -MMD -MP
+
+LDFLAGS = -L$(MSYSTEM_PREFIX)/lib
+LIBS = -lSDL2 -lm
+
+SRCS = $(wildcard *.c)
+OBJS = $(patsubst %.c,obj/%.o,$(SRCS))
+
+all: doom.exe
+
+doom.exe: $(OBJS)
+	$(CC) $(CFLAGS) $(OBJS) -o doom.exe $(LDFLAGS) $(LIBS)
+
+obj/%.o: %.c | obj
+	$(CC) $(CFLAGS) -c $< -o $@
+
+obj:
+	mkdir -p obj
+
+-include $(OBJS:.o=.d)
+
+clean:
+	rm -rf obj doom.exe

@@ -1,0 +1,36 @@
+# Game data: never commit WADs or mod packages (copyrighted, large)
+*.wad
+*.WAD
+*.pk3
+*.pk7
+*.zip
+
+# Build output (C objects, binaries, sanitizer builds)
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.exe
+*.out
+linux/
+asan/
+build/
+linuxxdoom
+Makefile.asan
+obj/
+doomframe.ppm
+
+# Crash dumps and logs
+core
+core.*
+*.log
+debug*.txt
+
+# Local config written by the engine
+.doomrc
+
+# Editor and OS
+.vscode/
+.DS_Store
+Thumbs.db

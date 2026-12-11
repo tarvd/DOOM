@@ -30,6 +30,9 @@ rcsid[] = "$Id: i_unix.c,v 1.5 1997/02/03 22:45:10 b1 Exp $";
 
 #include <math.h>
 
+#ifdef SDL_PORT
+#include "i_sdl.h"
+#else
 #include <sys/time.h>
 #include <sys/types.h>
 
@@ -47,6 +50,7 @@ rcsid[] = "$Id: i_unix.c,v 1.5 1997/02/03 22:45:10 b1 Exp $";
 // Timer stuff. Experimental.
 #include <time.h>
 #include <signal.h>
+#endif
 
 #include "z_zone.h"
 
@@ -103,7 +107,14 @@ static int flag = 0;
 int 		lengths[NUMSFX];
 
 // The actual output device.
+#ifdef SDL_PORT
+static SDL_AudioDeviceID	audio_dev;
+
+static int		audio_queue_limit;
+static int		audio_mixed;
+#else
 int	audio_fd;
+#endif
 
 // The global mixing buffer.
 // Basically, samples from all active internal channels
@@ -153,6 +164,7 @@ int*		channelrightvol_lookup[NUM_CHANNELS];
 
 
 
+#ifndef SDL_PORT
 //
 // Safe ioctl, convenience.
 //
@@ -173,6 +185,7 @@ myioctl
 	exit(-1);
     }
 }
+#endif
 
 
 
@@ -560,6 +573,14 @@ void I_UpdateSound( void )
   // Mixing channel index.
   int				chan;
     
+#ifdef SDL_PORT
+    audio_mixed = 0;
+    if (!audio_dev
+	|| (int) SDL_GetQueuedAudioSize (audio_dev) >= audio_queue_limit)
+	return;
+    audio_mixed = 1;
+#endif
+
     // Left and right channel
     //  are in global mixbuffer, alternating.
     leftout = mixbuffer;
@@ -665,8 +686,14 @@ void I_UpdateSound( void )
 void
 I_SubmitSound(void)
 {
+#ifdef SDL_PORT
+  if (audio_dev && audio_mixed)
+      SDL_QueueAudio (audio_dev, mixbuffer, SAMPLECOUNT*BUFMUL);
+  audio_mixed = 0;
+#else
   // Write it to DSP device.
   write(audio_fd, mixbuffer, SAMPLECOUNT*BUFMUL);
+#endif
 }
 
 
@@ -722,7 +749,15 @@ void I_ShutdownSound(void)
 #endif
   
   // Cleaning up -releasing the DSP device.
+#ifdef SDL_PORT
+  if (audio_dev)
+  {
+      SDL_CloseAudioDevice (audio_dev);
+      audio_dev = 0;
+  }
+#else
   close ( audio_fd );
+#endif
 #endif
 
   // Done.
@@ -767,6 +802,34 @@ I_InitSound()
   // Secure and configure sound device first.
   fprintf( stderr, "I_InitSound: ");
   
+#ifdef SDL_PORT
+  {
+    SDL_AudioSpec	want;
+    SDL_AudioSpec	have;
+
+    I_SDLInit (SDL_INIT_AUDIO);
+
+    memset (&want, 0, sizeof(want));
+    want.freq = SAMPLERATE;
+    want.format = AUDIO_S16SYS;
+    want.channels = 2;
+    want.samples = 1024;
+    want.callback = NULL;
+
+    audio_dev = SDL_OpenAudioDevice (NULL, 0, &want, &have, 0);
+    if (!audio_dev)
+    {
+	fprintf (stderr, "Could not open audio device: %s\n", SDL_GetError ());
+    }
+    else
+    {
+	audio_queue_limit = (int) ((long long) have.freq * have.channels
+				   * (SDL_AUDIO_BITSIZE (have.format) / 8)
+				   * 2 * SAMPLECOUNT / SAMPLERATE);
+	SDL_PauseAudioDevice (audio_dev, 0);
+    }
+  }
+#else
   audio_fd = open("/dev/dsp", O_WRONLY);
   if (audio_fd<0)
     fprintf(stderr, "Could not open /dev/dsp\n");
@@ -789,6 +852,7 @@ I_InitSound()
     myioctl(audio_fd, SNDCTL_DSP_SETFMT, &i);
   else
     fprintf(stderr, "Could not play signed 16 data\n");
+#endif
 
   fprintf(stderr, " configured audio device\n" );
 
@@ -890,6 +954,7 @@ int I_QrySongPlaying(int handle)
 
 
 
+#ifndef SDL_PORT
 //
 // Experimental stuff.
 // A Linux timer interrupt, for asynchronous
@@ -983,3 +1048,4 @@ void I_SoundDelTimer()
   if ( I_SoundSetTimer( 0 ) == -1)
     fprintf( stderr, "I_SoundDelTimer: failed to remove interrupt. Doh!\n");
 }
+#endif

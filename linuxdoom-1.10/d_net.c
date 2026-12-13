@@ -730,6 +730,9 @@ void TryRunTics (void)
 	    M_Ticker ();
 	    return;
 	} 
+
+	if (lowtic < gametic/ticdup + counts)
+	    I_Sleep (1);
     }
     
     // run the count * ticdup dics

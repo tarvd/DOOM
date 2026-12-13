@@ -128,6 +128,11 @@ void I_Quit (void)
     exit(0);
 }
 
+void I_Sleep (int ms)
+{
+    SDL_Delay (ms);
+}
+
 void I_WaitVBL(int count)
 {
     Uint32	end = SDL_GetTicks () + count * (1000/70);

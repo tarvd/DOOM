@@ -52,6 +52,7 @@ static unsigned int	palette32[256];
 static int		scale = 3;
 static boolean		fullscreen = false;
 static boolean		aspect = false;
+static boolean		vsync = true;
 static boolean		grabMouse = false;
 
 static int		mousebuttons;
@@ -384,6 +385,7 @@ void I_InitGraphics(void)
 	scale = 4;
     fullscreen = !!M_CheckParm("-fullscreen");
     aspect = !!M_CheckParm("-aspect");
+    vsync = !M_CheckParm("-novsync");
     grabMouse = usemouse && !M_CheckParm("-nomouse");
 
     I_SDLInit (SDL_INIT_VIDEO);
@@ -402,7 +404,8 @@ void I_InitGraphics(void)
     if (!window)
 	I_Error ("SDL_CreateWindow failed: %s", SDL_GetError ());
 
-    renderer = SDL_CreateRenderer (window, -1, 0);
+    renderer = SDL_CreateRenderer (window, -1,
+				   vsync ? SDL_RENDERER_PRESENTVSYNC : 0);
     if (!renderer)
 	I_Error ("SDL_CreateRenderer failed: %s", SDL_GetError ());
 

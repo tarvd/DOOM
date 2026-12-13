@@ -43,6 +43,9 @@ void P_UnArchiveSpecials (void);
 void P_SaveBegin (void);
 void P_SaveCheck (int size);
 void P_SaveEnd (void);
+void P_LoadBegin (byte* buffer, int length);
+void P_LoadCheck (int size);
+void P_LoadEnd (void);
 
 extern byte*		save_p; 
 extern byte*		savebuffer;

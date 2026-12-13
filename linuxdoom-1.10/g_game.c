@@ -1202,17 +1202,27 @@ void G_DoLoadGame (void)
     int		i; 
     int		a,b,c; 
     char	vcheck[VERSIONSIZE]; 
+    byte*	buffer;
 	 
     gameaction = ga_nothing; 
 	 
-    length = M_ReadFile (savename, &savebuffer); 
-    save_p = savebuffer + SAVESTRINGSIZE;
+    length = M_ReadFile (savename, &buffer); 
+    P_LoadBegin (buffer, length);
+    save_p += SAVESTRINGSIZE;
     
     // skip the description field 
     memset (vcheck,0,sizeof(vcheck)); 
     sprintf (vcheck,"version %i",VERSION); 
-    if (strcmp (save_p, vcheck)) 
-	return;				// bad version 
+    if (length < SAVESTRINGSIZE + VERSIONSIZE + 3 + MAXPLAYERS + 3
+	|| memcmp (save_p, vcheck, VERSIONSIZE))
+    {
+	if (gamestate == GS_LEVEL && !players[consoleplayer].mo)
+	    I_Error ("%s is not a savegame from this version", savename);
+	fprintf (stderr, "G_DoLoadGame: %s is not a savegame from this "
+		 "version\n", savename);
+	P_LoadEnd ();
+	return;
+    }
     save_p += VERSIONSIZE; 
 			 
     gameskill = *save_p++; 
@@ -1236,11 +1246,12 @@ void G_DoLoadGame (void)
     P_UnArchiveThinkers (); 
     P_UnArchiveSpecials (); 
  
+    P_LoadCheck (1);
     if (*save_p != 0x1d) 
 	I_Error ("Bad savegame");
     
     // done 
-    Z_Free (savebuffer); 
+    P_LoadEnd (); 
  
     if (setsizeneeded)
 	R_ExecuteSetViewSize ();

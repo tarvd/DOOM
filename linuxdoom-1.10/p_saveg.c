@@ -25,6 +25,7 @@ static const char
 rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
 #include <stdlib.h>
+#include <stdint.h>
 
 #include "i_system.h"
 #include "z_zone.h"
@@ -33,6 +34,7 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 // State.
 #include "doomstat.h"
 #include "r_state.h"
+#include "r_data.h"
 
 byte*		save_p;
 byte*		savebuffer;
@@ -77,6 +79,43 @@ void P_SaveEnd (void)
     free (savebuffer);
     savebuffer = NULL;
     save_p = NULL;
+}
+
+
+void P_LoadBegin (byte* buffer, int length)
+{
+    savebuffer = buffer;
+    savebuffersize = length;
+    save_p = savebuffer;
+}
+
+void P_LoadCheck (int size)
+{
+    if ((save_p - savebuffer) + size > savebuffersize)
+	I_Error ("Bad savegame: the file is too short");
+}
+
+void P_LoadEnd (void)
+{
+    Z_Free (savebuffer);
+    savebuffer = NULL;
+    save_p = NULL;
+}
+
+static int LoadIndex (void* saved, int count, char* what)
+{
+    intptr_t	index = (intptr_t) saved;
+
+    if (index < 0 || index >= count)
+	I_Error ("Bad savegame: %s number %lld out of range",
+		 what, (long long) index);
+    return (int) index;
+}
+
+static void CheckLoadedRange (int value, int count, char* what)
+{
+    if (value < 0 || value >= count)
+	I_Error ("Bad savegame: %s number %d out of range", what, value);
 }
 
 
@@ -127,6 +166,7 @@ void P_UnArchivePlayers (void)
 	if (!playeringame[i])
 	    continue;
 	
+	P_LoadCheck (3 + sizeof(player_t));
 	PADSAVEP();
 
 	memcpy (&players[i],save_p, sizeof(player_t));
@@ -136,13 +176,17 @@ void P_UnArchivePlayers (void)
 	players[i].mo = NULL;	
 	players[i].message = NULL;
 	players[i].attacker = NULL;
+	CheckLoadedRange (players[i].readyweapon, NUMWEAPONS, "weapon");
+	if (players[i].pendingweapon != wp_nochange)
+	    CheckLoadedRange (players[i].pendingweapon, NUMWEAPONS, "weapon");
 
 	for (j=0 ; j<NUMPSPRITES ; j++)
 	{
 	    if (players[i]. psprites[j].state)
 	    {
 		players[i]. psprites[j].state 
-		    = &states[ (int)players[i].psprites[j].state ];
+		    = &states[LoadIndex (players[i].psprites[j].state,
+					 NUMSTATES, "state")];
 	    }
 	}
     }
@@ -214,7 +258,18 @@ void P_UnArchiveWorld (void)
     line_t*		li;
     side_t*		si;
     short*		get;
+    int			count;
 	
+    count = numsectors*7;
+    for (i=0, li = lines ; i<numlines ; i++,li++)
+    {
+	count += 3;
+	for (j=0 ; j<2 ; j++)
+	    if (li->sidenum[j] != -1)
+		count += 5;
+    }
+    P_LoadCheck (count * sizeof(short));
+
     get = (short *)save_p;
     
     // do sectors
@@ -224,6 +279,8 @@ void P_UnArchiveWorld (void)
 	sec->ceilingheight = *get++ << FRACBITS;
 	sec->floorpic = *get++;
 	sec->ceilingpic = *get++;
+	CheckLoadedRange (sec->floorpic, numflats, "flat");
+	CheckLoadedRange (sec->ceilingpic, numflats, "flat");
 	sec->lightlevel = *get++;
 	sec->special = *get++;		// needed?
 	sec->tag = *get++;		// needed?
@@ -247,6 +304,9 @@ void P_UnArchiveWorld (void)
 	    si->toptexture = *get++;
 	    si->bottomtexture = *get++;
 	    si->midtexture = *get++;
+	    CheckLoadedRange (si->toptexture, numtextures, "texture");
+	    CheckLoadedRange (si->bottomtexture, numtextures, "texture");
+	    CheckLoadedRange (si->midtexture, numtextures, "texture");
 	}
     }
     save_p = (byte *)get;	
@@ -332,6 +392,7 @@ void P_UnArchiveThinkers (void)
     // read in saved thinkers
     while (1)
     {
+	P_LoadCheck (1);
 	tclass = *save_p++;
 	switch (tclass)
 	{
@@ -339,15 +400,18 @@ void P_UnArchiveThinkers (void)
 	    return; 	// end of list
 			
 	  case tc_mobj:
+	    P_LoadCheck (3 + sizeof(*mobj));
 	    PADSAVEP();
 	    mobj = Z_Malloc (sizeof(*mobj), PU_LEVEL, NULL);
 	    memcpy (mobj, save_p, sizeof(*mobj));
 	    save_p += sizeof(*mobj);
-	    mobj->state = &states[(int)mobj->state];
+	    mobj->state = &states[LoadIndex (mobj->state, NUMSTATES, "state")];
+	    CheckLoadedRange (mobj->type, NUMMOBJTYPES, "thing type");
 	    mobj->target = NULL;
 	    if (mobj->player)
 	    {
-		mobj->player = &players[(int)mobj->player-1];
+		mobj->player = &players[LoadIndex (mobj->player, MAXPLAYERS+1,
+						   "player") - 1];
 		mobj->player->mo = mobj;
 	    }
 	    P_SetThingPosition (mobj);
@@ -540,6 +604,7 @@ void P_UnArchiveSpecials (void)
     // read in saved thinkers
     while (1)
     {
+	P_LoadCheck (1);
 	tclass = *save_p++;
 	switch (tclass)
 	{
@@ -547,11 +612,12 @@ void P_UnArchiveSpecials (void)
 	    return;	// end of list
 			
 	  case tc_ceiling:
+	    P_LoadCheck (3 + sizeof(*ceiling));
 	    PADSAVEP();
 	    ceiling = Z_Malloc (sizeof(*ceiling), PU_LEVEL, NULL);
 	    memcpy (ceiling, save_p, sizeof(*ceiling));
 	    save_p += sizeof(*ceiling);
-	    ceiling->sector = &sectors[(int)ceiling->sector];
+	    ceiling->sector = &sectors[LoadIndex (ceiling->sector, numsectors, "sector")];
 	    ceiling->sector->specialdata = ceiling;
 
 	    if (ceiling->thinker.function.acp1)
@@ -562,33 +628,36 @@ void P_UnArchiveSpecials (void)
 	    break;
 				
 	  case tc_door:
+	    P_LoadCheck (3 + sizeof(*door));
 	    PADSAVEP();
 	    door = Z_Malloc (sizeof(*door), PU_LEVEL, NULL);
 	    memcpy (door, save_p, sizeof(*door));
 	    save_p += sizeof(*door);
-	    door->sector = &sectors[(int)door->sector];
+	    door->sector = &sectors[LoadIndex (door->sector, numsectors, "sector")];
 	    door->sector->specialdata = door;
 	    door->thinker.function.acp1 = (actionf_p1)T_VerticalDoor;
 	    P_AddThinker (&door->thinker);
 	    break;
 				
 	  case tc_floor:
+	    P_LoadCheck (3 + sizeof(*floor));
 	    PADSAVEP();
 	    floor = Z_Malloc (sizeof(*floor), PU_LEVEL, NULL);
 	    memcpy (floor, save_p, sizeof(*floor));
 	    save_p += sizeof(*floor);
-	    floor->sector = &sectors[(int)floor->sector];
+	    floor->sector = &sectors[LoadIndex (floor->sector, numsectors, "sector")];
 	    floor->sector->specialdata = floor;
 	    floor->thinker.function.acp1 = (actionf_p1)T_MoveFloor;
 	    P_AddThinker (&floor->thinker);
 	    break;
 				
 	  case tc_plat:
+	    P_LoadCheck (3 + sizeof(*plat));
 	    PADSAVEP();
 	    plat = Z_Malloc (sizeof(*plat), PU_LEVEL, NULL);
 	    memcpy (plat, save_p, sizeof(*plat));
 	    save_p += sizeof(*plat);
-	    plat->sector = &sectors[(int)plat->sector];
+	    plat->sector = &sectors[LoadIndex (plat->sector, numsectors, "sector")];
 	    plat->sector->specialdata = plat;
 
 	    if (plat->thinker.function.acp1)
@@ -599,31 +668,34 @@ void P_UnArchiveSpecials (void)
 	    break;
 				
 	  case tc_flash:
+	    P_LoadCheck (3 + sizeof(*flash));
 	    PADSAVEP();
 	    flash = Z_Malloc (sizeof(*flash), PU_LEVEL, NULL);
 	    memcpy (flash, save_p, sizeof(*flash));
 	    save_p += sizeof(*flash);
-	    flash->sector = &sectors[(int)flash->sector];
+	    flash->sector = &sectors[LoadIndex (flash->sector, numsectors, "sector")];
 	    flash->thinker.function.acp1 = (actionf_p1)T_LightFlash;
 	    P_AddThinker (&flash->thinker);
 	    break;
 				
 	  case tc_strobe:
+	    P_LoadCheck (3 + sizeof(*strobe));
 	    PADSAVEP();
 	    strobe = Z_Malloc (sizeof(*strobe), PU_LEVEL, NULL);
 	    memcpy (strobe, save_p, sizeof(*strobe));
 	    save_p += sizeof(*strobe);
-	    strobe->sector = &sectors[(int)strobe->sector];
+	    strobe->sector = &sectors[LoadIndex (strobe->sector, numsectors, "sector")];
 	    strobe->thinker.function.acp1 = (actionf_p1)T_StrobeFlash;
 	    P_AddThinker (&strobe->thinker);
 	    break;
 				
 	  case tc_glow:
+	    P_LoadCheck (3 + sizeof(*glow));
 	    PADSAVEP();
 	    glow = Z_Malloc (sizeof(*glow), PU_LEVEL, NULL);
 	    memcpy (glow, save_p, sizeof(*glow));
 	    save_p += sizeof(*glow);
-	    glow->sector = &sectors[(int)glow->sector];
+	    glow->sector = &sectors[LoadIndex (glow->sector, numsectors, "sector")];
 	    glow->thinker.function.acp1 = (actionf_p1)T_Glow;
 	    P_AddThinker (&glow->thinker);
 	    break;

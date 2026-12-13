@@ -31,6 +31,9 @@
 #pragma interface
 #endif
 
+extern int	numflats;
+extern int	numtextures;
+
 // Retrieve column data for span blitting.
 byte*
 R_GetColumn

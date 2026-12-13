@@ -64,10 +64,9 @@ line_t*		ceilingline;
 
 // keep track of special lines as they are hit,
 // but don't process them until the move is proven valid
-#define MAXSPECIALCROSS		8
-
-line_t*		spechit[MAXSPECIALCROSS];
+line_t**	spechit;
 int		numspechit;
+static int	spechitmax;
 
 
 
@@ -239,6 +238,13 @@ boolean PIT_CheckLine (line_t* ld)
     // if contacted a special line, add it to the list
     if (ld->special)
     {
+	if (numspechit == spechitmax)
+	{
+	    spechitmax = spechitmax ? spechitmax*2 : 8;
+	    spechit = realloc (spechit, spechitmax * sizeof(*spechit));
+	    if (!spechit)
+		I_Error ("PIT_CheckLine: out of memory");
+	}
 	spechit[numspechit] = ld;
 	numspechit++;
     }

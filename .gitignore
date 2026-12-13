@@ -27,8 +27,9 @@ core.*
 *.log
 debug*.txt
 
-# Local config written by the engine
+# Local config and savegames written by the engine
 .doomrc
+*.dsg
 
 # Editor and OS
 .vscode/

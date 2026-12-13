@@ -40,7 +40,12 @@ void P_UnArchiveThinkers (void);
 void P_ArchiveSpecials (void);
 void P_UnArchiveSpecials (void);
 
+void P_SaveBegin (void);
+void P_SaveCheck (int size);
+void P_SaveEnd (void);
+
 extern byte*		save_p; 
+extern byte*		savebuffer;
 
 
 #endif

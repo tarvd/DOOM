@@ -71,7 +71,6 @@ rcsid[] = "$Id: g_game.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 #include "g_game.h"
 
 
-#define SAVEGAMESIZE	0x2c000
 #define SAVESTRINGSIZE	24
 
 
@@ -139,7 +138,6 @@ wbstartstruct_t wminfo;               	// parms for world map / intermission
  
 short		consistancy[MAXPLAYERS][BACKUPTICS]; 
  
-byte*		savebuffer;
  
  
 // 
@@ -1281,7 +1279,8 @@ void G_DoSaveGame (void)
 	sprintf (name,SAVEGAMENAME"%d.dsg",savegameslot); 
     description = savedescription; 
 	 
-    save_p = savebuffer = screens[1]+0x4000; 
+    P_SaveBegin ();
+    P_SaveCheck (SAVESTRINGSIZE + VERSIONSIZE + 3 + MAXPLAYERS + 3);
 	 
     memcpy (save_p, description, SAVESTRINGSIZE); 
     save_p += SAVESTRINGSIZE; 
@@ -1304,19 +1303,16 @@ void G_DoSaveGame (void)
     P_ArchiveThinkers (); 
     P_ArchiveSpecials (); 
 	 
+    P_SaveCheck (1);
     *save_p++ = 0x1d;		// consistancy marker 
 	 
     length = save_p - savebuffer; 
-    if (length > SAVEGAMESIZE) 
-	I_Error ("Savegame buffer overrun"); 
     M_WriteFile (name, savebuffer, length); 
+    P_SaveEnd ();
     gameaction = ga_nothing; 
     savedescription[0] = 0;		 
 	 
     players[consoleplayer].message = GGSAVED; 
-
-    // draw the pattern into the back screen
-    R_FillBackScreen ();	
 } 
  
 

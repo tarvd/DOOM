@@ -24,6 +24,8 @@
 static const char
 rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 
+#include <stdlib.h>
+
 #include "i_system.h"
 #include "z_zone.h"
 #include "p_local.h"
@@ -33,11 +35,49 @@ rcsid[] = "$Id: p_tick.c,v 1.4 1997/02/03 16:47:55 b1 Exp $";
 #include "r_state.h"
 
 byte*		save_p;
+byte*		savebuffer;
+
+#define SAVEGAMESIZE	0x2c000
+
+static int	savebuffersize;
 
 
 // Pads save_p to a 4-byte boundary
 //  so that the load/save works on SGI&Gecko.
-#define PADSAVEP()	save_p += (4 - ((int) save_p & 3)) & 3
+#define PADSAVEP()	save_p += (4 - ((save_p - savebuffer) & 3)) & 3
+
+
+void P_SaveBegin (void)
+{
+    savebuffersize = SAVEGAMESIZE;
+    savebuffer = malloc (savebuffersize);
+    if (!savebuffer)
+	I_Error ("P_SaveBegin: out of memory");
+    save_p = savebuffer;
+}
+
+void P_SaveCheck (int size)
+{
+    int		used = save_p - savebuffer;
+
+    if (used + size <= savebuffersize)
+	return;
+
+    while (used + size > savebuffersize)
+	savebuffersize *= 2;
+
+    savebuffer = realloc (savebuffer, savebuffersize);
+    if (!savebuffer)
+	I_Error ("P_SaveCheck: out of memory");
+    save_p = savebuffer + used;
+}
+
+void P_SaveEnd (void)
+{
+    free (savebuffer);
+    savebuffer = NULL;
+    save_p = NULL;
+}
 
 
 
@@ -55,6 +95,7 @@ void P_ArchivePlayers (void)
 	if (!playeringame[i])
 	    continue;
 	
+	P_SaveCheck (3 + sizeof(player_t));
 	PADSAVEP();
 
 	dest = (player_t *)save_p;
@@ -120,6 +161,7 @@ void P_ArchiveWorld (void)
     side_t*		si;
     short*		put;
 	
+    P_SaveCheck ((numsectors*7 + numlines*(3+2*5)) * sizeof(short));
     put = (short *)save_p;
     
     // do sectors
@@ -239,6 +281,7 @@ void P_ArchiveThinkers (void)
     {
 	if (th->function.acp1 == (actionf_p1)P_MobjThinker)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*mobj));
 	    *save_p++ = tc_mobj;
 	    PADSAVEP();
 	    mobj = (mobj_t *)save_p;
@@ -255,6 +298,7 @@ void P_ArchiveThinkers (void)
     }
 
     // add a terminating marker
+    P_SaveCheck (1);
     *save_p++ = tc_end;	
 }
 
@@ -375,6 +419,7 @@ void P_ArchiveSpecials (void)
 	    
 	    if (i<MAXCEILINGS)
 	    {
+		P_SaveCheck (1 + 3 + sizeof(*ceiling));
 		*save_p++ = tc_ceiling;
 		PADSAVEP();
 		ceiling = (ceiling_t *)save_p;
@@ -387,6 +432,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_MoveCeiling)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*ceiling));
 	    *save_p++ = tc_ceiling;
 	    PADSAVEP();
 	    ceiling = (ceiling_t *)save_p;
@@ -398,6 +444,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_VerticalDoor)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*door));
 	    *save_p++ = tc_door;
 	    PADSAVEP();
 	    door = (vldoor_t *)save_p;
@@ -409,6 +456,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_MoveFloor)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*floor));
 	    *save_p++ = tc_floor;
 	    PADSAVEP();
 	    floor = (floormove_t *)save_p;
@@ -420,6 +468,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_PlatRaise)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*plat));
 	    *save_p++ = tc_plat;
 	    PADSAVEP();
 	    plat = (plat_t *)save_p;
@@ -431,6 +480,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_LightFlash)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*flash));
 	    *save_p++ = tc_flash;
 	    PADSAVEP();
 	    flash = (lightflash_t *)save_p;
@@ -442,6 +492,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_StrobeFlash)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*strobe));
 	    *save_p++ = tc_strobe;
 	    PADSAVEP();
 	    strobe = (strobe_t *)save_p;
@@ -453,6 +504,7 @@ void P_ArchiveSpecials (void)
 			
 	if (th->function.acp1 == (actionf_p1)T_Glow)
 	{
+	    P_SaveCheck (1 + 3 + sizeof(*glow));
 	    *save_p++ = tc_glow;
 	    PADSAVEP();
 	    glow = (glow_t *)save_p;
@@ -464,6 +516,7 @@ void P_ArchiveSpecials (void)
     }
 	
     // add a terminating marker
+    P_SaveCheck (1);
     *save_p++ = tc_endspecials;	
 
 }

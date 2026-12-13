@@ -107,6 +107,8 @@ static unsigned char* MusToMidi (const unsigned char* mus, int mus_len,
 
     if (mus_len < 16 || memcmp (mus, "MUS\x1a", 4) != 0)
 	return NULL;
+    if (ReadU16 (mus + 6) > mus_len)
+	return NULL;
 
     p = mus + ReadU16 (mus + 6);
     end = p + ReadU16 (mus + 4);
@@ -297,7 +299,7 @@ void I_SetMusicVolume (int volume)
 }
 
 // Always handle 1 for the single current song
-int I_RegisterSong (void* data)
+int I_RegisterSong (void* data, int length)
 {
     const unsigned char*	lump = data;
     int				len;
@@ -306,17 +308,19 @@ int I_RegisterSong (void* data)
     if (!music_ok || !data)
 	return 1;
 
+    if (length < 4)
+    {
+	fprintf (stderr, "I_RegisterSong: music lump too short\n");
+	return 1;
+    }
+
     if (memcmp (lump, "MUS\x1a", 4) == 0)
     {
-	int	mus_len = ReadU16 (lump + 6) + ReadU16 (lump + 4);
-
-	midi_data = MusToMidi (lump, mus_len, &len);
+	midi_data = MusToMidi (lump, length, &len);
     }
     else if (memcmp (lump, "MThd", 4) == 0)
     {
-	// Length from the first track header
-	len = 14 + 8 + ((lump[18] << 24) | (lump[19] << 16)
-			| (lump[20] << 8) | lump[21]);
+	len = length;
 	midi_data = malloc (len);
 	memcpy (midi_data, lump, len);
     }

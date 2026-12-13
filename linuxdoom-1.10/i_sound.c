@@ -939,7 +939,7 @@ void I_UnRegisterSong(int handle)
   handle = 0;
 }
 
-int I_RegisterSong(void* data)
+int I_RegisterSong(void* data, int length)
 {
   // UNUSED.
   data = NULL;

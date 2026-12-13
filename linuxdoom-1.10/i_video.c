@@ -55,6 +55,8 @@ static boolean		aspect = false;
 static boolean		grabMouse = false;
 
 static int		mousebuttons;
+static boolean		keyheld[256];
+static boolean		hasfocus = true;
 
 
 static int xlatekey (SDL_Keycode sym)
@@ -140,6 +142,32 @@ void I_StartFrame (void)
 }
 
 
+static void ReleaseInput (void)
+{
+    event_t	event;
+    int		key;
+
+    for (key=0 ; key<256 ; key++)
+    {
+	if (keyheld[key])
+	{
+	    keyheld[key] = false;
+	    event.type = ev_keyup;
+	    event.data1 = key;
+	    D_PostEvent (&event);
+	}
+    }
+
+    if (mousebuttons)
+    {
+	mousebuttons = 0;
+	event.type = ev_mouse;
+	event.data1 = event.data2 = event.data3 = 0;
+	D_PostEvent (&event);
+    }
+}
+
+
 //
 // I_StartTic
 //
@@ -167,6 +195,7 @@ void I_StartTic (void)
 	    key = xlatekey (sev.key.keysym.sym);
 	    if (key)
 	    {
+		keyheld[key] = true;
 		event.type = ev_keydown;
 		event.data1 = key;
 		D_PostEvent (&event);
@@ -177,15 +206,32 @@ void I_StartTic (void)
 	    key = xlatekey (sev.key.keysym.sym);
 	    if (key)
 	    {
+		keyheld[key] = false;
 		event.type = ev_keyup;
 		event.data1 = key;
 		D_PostEvent (&event);
 	    }
 	    break;
 
+	  case SDL_WINDOWEVENT:
+	    if (sev.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+	    {
+		hasfocus = false;
+		ReleaseInput ();
+		if (grabMouse)
+		    SDL_SetRelativeMouseMode (SDL_FALSE);
+	    }
+	    else if (sev.window.event == SDL_WINDOWEVENT_FOCUS_GAINED)
+	    {
+		hasfocus = true;
+		if (grabMouse)
+		    SDL_SetRelativeMouseMode (SDL_TRUE);
+	    }
+	    break;
+
 	  case SDL_MOUSEBUTTONDOWN:
 	  case SDL_MOUSEBUTTONUP:
-	    if (!grabMouse)
+	    if (!grabMouse || !hasfocus)
 		break;
 	    if (sev.button.button == SDL_BUTTON_LEFT)
 		bit = 1;
@@ -206,7 +252,7 @@ void I_StartTic (void)
 	    break;
 
 	  case SDL_MOUSEMOTION:
-	    if (!grabMouse)
+	    if (!grabMouse || !hasfocus)
 		break;
 	    event.type = ev_mouse;
 	    event.data1 = mousebuttons;

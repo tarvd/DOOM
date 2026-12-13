@@ -1,3 +1,30 @@
+// Windows MIDI music player. See i_winmidi.h for the interface.
+//
+// How it works:
+//
+// 1. Loading. A MIDI file holds one or more tracks, each a list of
+//    events separated by delays counted in "ticks". ParseMidi reads
+//    every track, puts all events in one list sorted by tick, then
+//    turns ticks into microseconds using the file's tempo events.
+//    The result is a flat list of (time, message) pairs.
+//
+// 2. Playing. PlayerThread wakes about once a millisecond, advances
+//    the song clock by the real time that has passed, and sends every
+//    event whose time has come with midiOutShortMsg.
+//
+// 3. Volume. A MIDI song sets each channel's loudness with controller
+//    7 ("channel volume"). The player remembers the value the song
+//    asked for and sends it scaled by the music volume. When the music
+//    volume changes, it resends all 16 channels at once, so the change
+//    is heard immediately and the song keeps playing.
+//
+// The song state below is shared by the game thread and the player
+// thread, so every access to it, and every MIDI message sent, happens
+// with the lock held.
+//
+// This file includes windows.h, which defines its own "boolean" type,
+// so it must not include DOOM's doomtype.h.
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -9,12 +36,19 @@
 #include "i_winmidi.h"
 
 
+// An event ready to play: when, in microseconds from the start of the
+// song, and the MIDI message packed as winmm wants it (status byte in
+// the low byte, then the first and second data bytes).
 typedef struct
 {
     Uint64	time;
     Uint32	msg;
 } midievent_t;
 
+// An event while the file is being read, before times are known.
+// order keeps events with the same tick in file order through the
+// sort. A tempo event has tempo set and value holding microseconds per
+// quarter note; any other event has a packed MIDI message in value.
 typedef struct
 {
     Uint32	tick;
@@ -23,6 +57,7 @@ typedef struct
     int		tempo;
 } rawevent_t;
 
+// Growable list of raw events. failed is set if memory runs out.
 typedef struct
 {
     rawevent_t*	list;
@@ -34,27 +69,34 @@ typedef struct
 
 static HMIDIOUT		midi_out;
 static SDL_mutex*	lock;
-static SDL_Thread*	thread;
-static int		quit;
+static SDL_Thread*	thread;		// NULL until I_WinMidiInit succeeds
+static int		quit;		// tells the player thread to exit
 
+// The loaded song
 static midievent_t*	events;
 static int		numevents;
-static Uint64		song_length;
-static int		next_event;
-static Uint64		song_counter;
-static int		playing;
+static Uint64		song_length;	// microseconds, up to the last track's end
+
+// Playback position
+static int		next_event;	// index of the next event to send
+static Uint64		song_counter;	// performance-counter ticks played so far
+static int		playing;	// started and not yet stopped or ended
 static int		paused;
 static int		looping;
 
-static int		volume = 127;
-static int		channel_volume[16];
+static int		volume = 127;		// music volume, 0 to 127
+static int		channel_volume[16];	// volume each channel's song asked for
 
 
+// Big-endian 32-bit value, as used in MIDI file headers
 static Uint32 ReadBE32 (const unsigned char* p)
 {
     return ((Uint32) p[0] << 24) | (p[1] << 16) | (p[2] << 8) | p[3];
 }
 
+// Reads a MIDI variable-length number (7 bits per byte, top bit set on
+// all but the last byte) and advances *pos past it.
+// Returns 0 if it runs past end or is longer than 4 bytes.
 static int ReadVarLen (const unsigned char* data, int* pos, int end,
 		       Uint32* value)
 {
@@ -74,6 +116,7 @@ static int ReadVarLen (const unsigned char* data, int* pos, int end,
     return 0;
 }
 
+// Appends an event to the list, doubling its size when full
 static void AddRaw (rawlist_t* raw, Uint32 tick, Uint32 value, int tempo)
 {
     if (raw->count == raw->cap)
@@ -96,6 +139,7 @@ static void AddRaw (rawlist_t* raw, Uint32 tick, Uint32 value, int tempo)
     raw->count++;
 }
 
+// qsort comparison: by tick, then by the order the events were read
 static int CompareRaw (const void* a, const void* b)
 {
     const rawevent_t*	x = a;
@@ -106,11 +150,16 @@ static int CompareRaw (const void* a, const void* b)
     return x->order < y->order ? -1 : x->order > y->order;
 }
 
+// Reads the events of one track (the bytes from p to end) into raw.
+// Channel messages are kept; tempo events are kept if use_tempo is
+// set; SysEx and other meta events are skipped. Stops at the track's
+// end event or at the first malformed event, keeping what came before.
+// Returns the tick the track ended at.
 static Uint32 ReadTrack (const unsigned char* data, int p, int end,
 			 int use_tempo, rawlist_t* raw)
 {
     Uint32	tick = 0;
-    int		running = 0;
+    int		running = 0;	// last channel status byte, for running status
 
     while (p < end && !raw->failed)
     {
@@ -122,6 +171,8 @@ static Uint32 ReadTrack (const unsigned char* data, int p, int end,
 	    break;
 	tick += delta;
 
+	// "Running status": an event may leave out its status byte and
+	// reuse the previous channel message's.
 	if (data[p] & 0x80)
 	    status = data[p++];
 	else if (running)
@@ -131,6 +182,7 @@ static Uint32 ReadTrack (const unsigned char* data, int p, int end,
 
 	if (status == 0xff)
 	{
+	    // Meta event: type, length, data
 	    int		type;
 
 	    if (p >= end)
@@ -142,20 +194,24 @@ static Uint32 ReadTrack (const unsigned char* data, int p, int end,
 		AddRaw (raw, tick, (data[p] << 16) | (data[p+1] << 8) | data[p+2], 1);
 	    p += len;
 	    if (type == 0x2f)
-		break;
+		break;		// end of track
 	}
 	else if (status == 0xf0 || status == 0xf7)
 	{
+	    // SysEx: length, data
 	    if (!ReadVarLen (data, &p, end, &len) || len > (Uint32) (end - p))
 		break;
 	    p += len;
 	}
 	else if (status > 0xf0)
 	{
+	    // Not valid in a MIDI file
 	    break;
 	}
 	else
 	{
+	    // Channel message: program change (0xCn) and channel pressure
+	    // (0xDn) have one data byte, the others two.
 	    int		n = ((status & 0xe0) == 0xc0) ? 1 : 2;
 	    Uint32	msg = status;
 
@@ -172,23 +228,28 @@ static Uint32 ReadTrack (const unsigned char* data, int p, int end,
     return tick;
 }
 
+// Reads a whole MIDI file into a list of timed events.
+// On success, sets *out (to be freed by the caller), *outcount and
+// *outlength (microseconds) and returns 1.
 static int ParseMidi (const unsigned char* data, int length,
 		      midievent_t** out, int* outcount, Uint64* outlength)
 {
     rawlist_t	raw = { NULL, 0, 0, 0 };
     midievent_t* ev;
     int		tracks;
-    int		division;
+    int		division;	// ticks per quarter note, or per second if SMPTE
     int		smpte = 0;
     int		pos;
     int		t;
     int		i;
     int		n;
     Uint32	endtick = 0;
-    Uint32	tempo;
+    Uint32	tempo;		// microseconds per division unit
     Uint32	base_tick = 0;
     Uint64	base_time = 0;
 
+    // Header chunk: "MThd", length (at least 6), format, track count,
+    // division
     if (length < 14 || memcmp (data, "MThd", 4) != 0
 	|| ReadBE32 (data + 4) < 6 || ReadBE32 (data + 4) > (Uint32) length - 8)
 	return 0;
@@ -196,13 +257,17 @@ static int ParseMidi (const unsigned char* data, int length,
     division = (data[12] << 8) | data[13];
     if (division & 0x8000)
     {
+	// SMPTE timing: frames per second (stored negative) times ticks
+	// per frame gives ticks per second, and tempo events don't apply.
 	smpte = 1;
 	division = -(signed char) data[12] * data[13];
     }
     if (division <= 0)
 	return 0;
-    tempo = smpte ? 1000000 : 500000;
+    tempo = smpte ? 1000000 : 500000;	// 500000 = 120 beats per minute
 
+    // Track chunks. Chunks with other names are skipped; a chunk
+    // running past the end of the data is cut short.
     pos = 8 + ReadBE32 (data + 4);
     for (t = 0; t < tracks && pos + 8 <= length && !raw.failed; )
     {
@@ -230,6 +295,7 @@ static int ParseMidi (const unsigned char* data, int length,
 	return 0;
     }
 
+    // All tracks play at once, so merge them into one time line
     qsort (raw.list, raw.count, sizeof(*raw.list), CompareRaw);
 
     ev = malloc ((raw.count + 1) * sizeof(*ev));
@@ -239,6 +305,8 @@ static int ParseMidi (const unsigned char* data, int length,
 	return 0;
     }
 
+    // Convert ticks to microseconds. Each time is measured from the
+    // last tempo change, so rounding errors don't build up.
     n = 0;
     for (i = 0; i < raw.count; i++)
     {
@@ -271,17 +339,21 @@ static int ParseMidi (const unsigned char* data, int length,
 }
 
 
+// Sends a controller change on a channel
 static void SendController (int channel, int controller, int value)
 {
     midiOutShortMsg (midi_out, 0xb0 | channel | (controller << 8)
 		     | (value << 16));
 }
 
+// Sends the channel's volume, scaled by the music volume
 static void SendChannelVolume (int channel)
 {
     SendController (channel, 0x07, channel_volume[channel] * volume / 127);
 }
 
+// Sends one song event. Channel volume changes are remembered and sent
+// scaled; everything else goes out as it is.
 static void SendEvent (Uint32 msg)
 {
     int		channel = msg & 15;
@@ -297,6 +369,8 @@ static void SendEvent (Uint32 msg)
     }
 }
 
+// Silences all channels: sustain pedal off (64), then all sound off
+// (120), which also cuts notes in their release
 static void SoundsOff (void)
 {
     int		channel;
@@ -308,6 +382,9 @@ static void SoundsOff (void)
     }
 }
 
+// Puts every channel in a clean state for a new song: all sound off
+// (120), reset all controllers (121), and the standard default channel
+// volume of 100
 static void ResetChannels (void)
 {
     int		channel;
@@ -321,6 +398,8 @@ static void ResetChannels (void)
     }
 }
 
+// The player thread. Holds the lock except while sleeping, so the game
+// thread can only change the song between passes.
 static int PlayerThread (void* unused)
 {
     Uint64	last = SDL_GetPerformanceCounter ();
@@ -332,6 +411,9 @@ static int PlayerThread (void* unused)
     {
 	Uint64	now = SDL_GetPerformanceCounter ();
 
+	// The clock only runs while playing, so a pause holds the
+	// song's place. Counting raw counter ticks and converting the
+	// total avoids losing a fraction of a microsecond each pass.
 	if (playing && !paused)
 	{
 	    Uint64	song_time;
@@ -370,6 +452,7 @@ static int PlayerThread (void* unused)
 
 int I_WinMidiInit (void)
 {
+    // MIDI_MAPPER is Windows' default MIDI output
     if (midiOutOpen (&midi_out, MIDI_MAPPER, 0, 0, CALLBACK_NULL)
 	!= MMSYSERR_NOERROR)
     {
@@ -419,6 +502,8 @@ int I_WinMidiLoad (const unsigned char* data, int length)
     Uint64		len;
 
     I_WinMidiUnload ();
+
+    // Parse without the lock, so the player thread isn't held up
     if (!thread || !ParseMidi (data, length, &ev, &count, &len))
 	return 0;
 
@@ -483,6 +568,7 @@ void I_WinMidiPause (void)
     if (!thread)
 	return;
 
+    // Notes sounding now are cut and don't come back on resume
     SDL_LockMutex (lock);
     if (playing && !paused)
     {
@@ -524,6 +610,7 @@ void I_WinMidiSetVolume (int new_volume)
     if (new_volume > 127)
 	new_volume = 127;
 
+    // Before init, just remember it; ResetChannels applies it later
     if (!thread)
     {
 	volume = new_volume;

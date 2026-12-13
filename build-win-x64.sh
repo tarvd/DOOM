@@ -12,6 +12,9 @@ fi
 cd "$(dirname "$0")/linuxdoom-1.10"
 make -f Makefile.win "$@"
 
+# Nothing more to do when make removed or didn't build the exe, e.g. "clean"
+[ -f doom.exe ] || exit 0
+
 # DLLs for doom.exe plus SDL3.dll loaded at run time by sdl2-compat
 SDL3="$MSYSTEM_PREFIX/bin/SDL3.dll"
 for dll in $(ldd doom.exe "$SDL3" | awk '$3 ~ /ucrt64/ {print $3}' | sort -u) "$SDL3"; do

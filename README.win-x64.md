@@ -1,6 +1,6 @@
 # DOOM for Windows x64
 
-A port of id Software's `linuxdoom-1.10` source release to 64-bit Windows, using SDL2 for video, input and sound and SDL2_mixer for music.
+A port of id Software's `linuxdoom-1.10` source release to 64-bit Windows, using SDL2 for video, input and sound effects. Music plays through the Windows MIDI synthesizer, or through SDL2_mixer and FluidSynth when a SoundFont is set.
 
 ## Install the build tools (MSYS2)
 1. Install MSYS2 from https://www.msys2.org into the default `C:\msys64`.

@@ -7,12 +7,14 @@
 
 #include "doomtype.h"
 #include "i_sound.h"
+#include "i_winmidi.h"
 
 
 static int		music_ok;
 static Mix_Music*	music;
 static unsigned char*	midi_data;
 static int		music_volume = 15;
+static int		native_midi;
 
 
 // Growable byte buffer for the MIDI output
@@ -257,8 +259,19 @@ static unsigned char* MusToMidi (const unsigned char* mus, int mus_len,
 
 void I_InitMusic (void)
 {
+    if (!getenv ("SDL_SOUNDFONTS"))
+    {
+	if (I_WinMidiInit ())
+	{
+	    music_ok = 1;
+	    native_midi = 1;
+	    I_WinMidiSetVolume (music_volume * 127 / 15);
+	    fprintf (stderr, "I_InitMusic: music ready (Windows MIDI synthesizer)\n");
+	}
+	return;
+    }
+
     I_SDLInit (SDL_INIT_AUDIO);
-    // Required by SDL_mixer even for the Windows synthesizer
     if (Mix_OpenAudio (44100, MIX_DEFAULT_FORMAT, 2, 2048) < 0)
     {
 	fprintf (stderr, "I_InitMusic: could not open music output: %s\n",
@@ -267,14 +280,8 @@ void I_InitMusic (void)
     }
     music_ok = 1;
 
-    // Windows MIDI synthesizer unless a SoundFont is set
-    if (!getenv ("SDL_SOUNDFONTS"))
-	SDL_SetHint ("SDL_NATIVE_MUSIC", "1");
-
     Mix_VolumeMusic (music_volume * MIX_MAX_VOLUME / 15);
-    fprintf (stderr, "I_InitMusic: music ready (%s)\n",
-	     getenv ("SDL_SOUNDFONTS") ? "FluidSynth, SDL_SOUNDFONTS"
-				       : "Windows MIDI synthesizer");
+    fprintf (stderr, "I_InitMusic: music ready (FluidSynth, SDL_SOUNDFONTS)\n");
 }
 
 void I_ShutdownMusic (void)
@@ -282,8 +289,12 @@ void I_ShutdownMusic (void)
     if (!music_ok)
 	return;
     I_UnRegisterSong (1);
-    Mix_CloseAudio ();
+    if (native_midi)
+	I_WinMidiShutdown ();
+    else
+	Mix_CloseAudio ();
     music_ok = 0;
+    native_midi = 0;
 }
 
 // Menu volume from 0 to 15
@@ -294,7 +305,11 @@ void I_SetMusicVolume (int volume)
     if (volume > 15)
 	volume = 15;
     music_volume = volume;
-    if (music_ok)
+    if (!music_ok)
+	return;
+    if (native_midi)
+	I_WinMidiSetVolume (volume * 127 / 15);
+    else
 	Mix_VolumeMusic (volume * MIX_MAX_VOLUME / 15);
 }
 
@@ -336,6 +351,15 @@ int I_RegisterSong (void* data, int length)
 	return 1;
     }
 
+    if (native_midi)
+    {
+	if (!I_WinMidiLoad (midi_data, len))
+	    fprintf (stderr, "I_RegisterSong: can't read the MIDI data\n");
+	free (midi_data);
+	midi_data = NULL;
+	return 1;
+    }
+
     music = Mix_LoadMUS_RW (SDL_RWFromConstMem (midi_data, len), 1);
     if (!music)
     {
@@ -349,6 +373,8 @@ int I_RegisterSong (void* data, int length)
 void I_UnRegisterSong (int handle)
 {
     (void) handle;
+    if (native_midi)
+	I_WinMidiUnload ();
     if (music)
     {
 	Mix_HaltMusic ();
@@ -362,33 +388,43 @@ void I_UnRegisterSong (int handle)
 void I_PlaySong (int handle, int looping)
 {
     (void) handle;
-    if (music)
+    if (native_midi)
+	I_WinMidiPlay (looping);
+    else if (music)
 	Mix_PlayMusic (music, looping ? -1 : 1);
 }
 
 void I_StopSong (int handle)
 {
     (void) handle;
-    if (music_ok)
+    if (native_midi)
+	I_WinMidiStop ();
+    else if (music_ok)
 	Mix_HaltMusic ();
 }
 
 void I_PauseSong (int handle)
 {
     (void) handle;
-    if (music_ok)
+    if (native_midi)
+	I_WinMidiPause ();
+    else if (music_ok)
 	Mix_PauseMusic ();
 }
 
 void I_ResumeSong (int handle)
 {
     (void) handle;
-    if (music_ok)
+    if (native_midi)
+	I_WinMidiResume ();
+    else if (music_ok)
 	Mix_ResumeMusic ();
 }
 
 int I_QrySongPlaying (int handle)
 {
     (void) handle;
+    if (native_midi)
+	return I_WinMidiPlaying ();
     return music_ok && Mix_PlayingMusic ();
 }

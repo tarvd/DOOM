@@ -32,6 +32,7 @@ rcsid[] = "$Id: p_maputl.c,v 1.5 1997/02/03 22:45:11 b1 Exp $";
 
 
 #include "m_bbox.h"
+#include "i_system.h"
 
 #include "doomdef.h"
 #include "p_local.h"
@@ -541,8 +542,20 @@ P_BlockThingsIterator
 //
 // INTERCEPT ROUTINES
 //
-intercept_t	intercepts[MAXINTERCEPTS];
+intercept_t*	intercepts;
 intercept_t*	intercept_p;
+static int	maxintercepts;
+
+static void GrowIntercepts (void)
+{
+    int		used = intercepts ? intercept_p - intercepts : 0;
+
+    maxintercepts = maxintercepts ? maxintercepts*2 : MAXINTERCEPTS;
+    intercepts = realloc (intercepts, maxintercepts * sizeof(*intercepts));
+    if (!intercepts)
+	I_Error ("GrowIntercepts: out of memory");
+    intercept_p = intercepts + used;
+}
 
 divline_t 	trace;
 boolean 	earlyout;
@@ -600,6 +613,8 @@ PIT_AddLineIntercepts (line_t* ld)
     }
     
 	
+    if (intercept_p == intercepts + maxintercepts)
+	GrowIntercepts ();
     intercept_p->frac = frac;
     intercept_p->isaline = true;
     intercept_p->d.line = ld;
@@ -665,6 +680,8 @@ boolean PIT_AddThingIntercepts (mobj_t* thing)
     if (frac < 0)
 	return true;		// behind source
 
+    if (intercept_p == intercepts + maxintercepts)
+	GrowIntercepts ();
     intercept_p->frac = frac;
     intercept_p->isaline = false;
     intercept_p->d.thing = thing;
@@ -772,6 +789,8 @@ P_PathTraverse
     earlyout = flags & PT_EARLYOUT;
 		
     validcount++;
+    if (!intercepts)
+	GrowIntercepts ();
     intercept_p = intercepts;
 	
     if ( ((x1-bmaporgx)&(MAPBLOCKSIZE-1)) == 0)

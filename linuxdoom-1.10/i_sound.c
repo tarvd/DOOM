@@ -555,6 +555,22 @@ int I_SoundIsPlaying(int handle)
 
 
 
+#define CLIPKNEE	24576
+#define CLIPMAX		32767
+
+static int softclip (int x)
+{
+    int		sign = x < 0 ? -1 : 1;
+    int		a = x * sign;
+
+    if (a <= CLIPKNEE)
+	return x;
+    return sign * (CLIPKNEE + (int) ((CLIPMAX - CLIPKNEE)
+				      * tanh ((double) (a - CLIPKNEE)
+					      / (CLIPMAX - CLIPKNEE))));
+}
+
+
 //
 // This function loops all active (internal) sound
 //  channels, retrieves a given number of samples
@@ -648,26 +664,8 @@ void I_UpdateSound( void )
 	    }
 	}
 	
-	// Clamp to range. Left hardware channel.
-	// Has been char instead of short.
-	// if (dl > 127) *leftout = 127;
-	// else if (dl < -128) *leftout = -128;
-	// else *leftout = dl;
-
-	if (dl > 0x7fff)
-	    *leftout = 0x7fff;
-	else if (dl < -0x8000)
-	    *leftout = -0x8000;
-	else
-	    *leftout = dl;
-
-	// Same for right hardware channel.
-	if (dr > 0x7fff)
-	    *rightout = 0x7fff;
-	else if (dr < -0x8000)
-	    *rightout = -0x8000;
-	else
-	    *rightout = dr;
+	*leftout = softclip (dl);
+	*rightout = softclip (dr);
 
 	// Increment current pointers in mixbuffer.
 	leftout += step;

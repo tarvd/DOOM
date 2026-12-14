@@ -111,6 +111,7 @@ static channel_t*	channels;
 // Maximum volume of a sound effect.
 // Internal default is max out of 0-15.
 int 		snd_SfxVolume = 15;
+static int		sfxMixVolume = 15*8;
 
 // Maximum volume of music. Useless so far.
 int 		snd_MusicVolume = 15; 
@@ -289,8 +290,8 @@ S_StartSoundAtVolume
     if (volume < 1)
       return;
     
-    if (volume > snd_SfxVolume)
-      volume = snd_SfxVolume;
+    if (volume > sfxMixVolume)
+      volume = sfxMixVolume;
   }	
   else
   {
@@ -404,7 +405,7 @@ S_StartSound
     // sfx_id = sfx_itemup;
 #endif
   
-    S_StartSoundAtVolume(origin, sfx_id, snd_SfxVolume);
+    S_StartSoundAtVolume(origin, sfx_id, sfxMixVolume);
 
 
     // UNUSED. We had problems, had we not?
@@ -560,7 +561,7 @@ void S_UpdateSounds(void* listener_p)
 	    if (I_SoundIsPlaying(c->handle))
 	    {
 		// initialize parameters
-		volume = snd_SfxVolume;
+		volume = sfxMixVolume;
 		pitch = NORM_PITCH;
 		sep = NORM_SEP;
 
@@ -573,9 +574,9 @@ void S_UpdateSounds(void* listener_p)
 			S_StopChannel(cnum);
 			continue;
 		    }
-		    else if (volume > snd_SfxVolume)
+		    else if (volume > sfxMixVolume)
 		    {
-			volume = snd_SfxVolume;
+			volume = sfxMixVolume;
 		    }
 		}
 
@@ -634,7 +635,7 @@ void S_SetSfxVolume(int volume)
     if (volume < 0 || volume > 127)
 	I_Error("Attempt to set sfx volume at %d", volume);
 
-    snd_SfxVolume = volume;
+    sfxMixVolume = volume;
 
 }
 
@@ -762,6 +763,7 @@ S_AdjustSoundParams
     fixed_t	adx;
     fixed_t	ady;
     angle_t	angle;
+    int		minvol;
 
     // calculate the distance to sound origin
     //  and clip it if necessary
@@ -796,21 +798,22 @@ S_AdjustSoundParams
     // volume calculation
     if (approx_dist < S_CLOSE_DIST)
     {
-	*vol = snd_SfxVolume;
+	*vol = sfxMixVolume;
     }
     else if (gamemap == 8)
     {
 	if (approx_dist > S_CLIPPING_DIST)
 	    approx_dist = S_CLIPPING_DIST;
 
-	*vol = 15+ ((snd_SfxVolume-15)
+	minvol = sfxMixVolume < 15 ? sfxMixVolume : 15;
+	*vol = minvol + ((sfxMixVolume-minvol)
 		    *((S_CLIPPING_DIST - approx_dist)>>FRACBITS))
 	    / S_ATTENUATOR;
     }
     else
     {
 	// distance effect
-	*vol = (snd_SfxVolume
+	*vol = (sfxMixVolume
 		* ((S_CLIPPING_DIST - approx_dist)>>FRACBITS))
 	    / S_ATTENUATOR; 
     }

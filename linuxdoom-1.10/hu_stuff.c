@@ -451,19 +451,21 @@ void HU_Start(void)
 	s = HU_TITLE;
 	break;
 
-/* FIXME
-      case pack_plut:
-	s = HU_TITLEP;
-	break;
-      case pack_tnt:
-	s = HU_TITLET;
-	break;
-*/
-	
       case commercial:
       default:
-	 s = HU_TITLE2;
-	 break;
+	switch (gamemission)
+	{
+	  case pack_plut:
+	    s = HU_TITLEP;
+	    break;
+	  case pack_tnt:
+	    s = HU_TITLET;
+	    break;
+	  default:
+	    s = HU_TITLE2;
+	    break;
+	}
+	break;
     }
     
     while (*s)

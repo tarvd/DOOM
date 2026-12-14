@@ -191,6 +191,47 @@ myioctl
 
 
 
+static void
+resamplesfx
+( unsigned char*	in,
+  int		incount,
+  int		inrate,
+  unsigned char*	out,
+  int		outcount )
+{
+    int		i;
+    int		j;
+    int		start;
+    int		end;
+    int		sum;
+    long long	pos;
+    int		frac;
+
+    for (i=0 ; i<outcount ; i++)
+    {
+	if (inrate > SAMPLERATE)
+	{
+	    start = (int) ((long long) i * inrate / SAMPLERATE);
+	    end = (int) ((long long) (i+1) * inrate / SAMPLERATE);
+	    sum = 0;
+	    for (j=start ; j<end ; j++)
+		sum += in[j];
+	    out[i] = sum / (end - start);
+	}
+	else
+	{
+	    pos = ((long long) i * inrate << 16) / SAMPLERATE;
+	    j = (int) (pos >> 16);
+	    frac = (int) (pos & 0xffff);
+	    if (j+1 < incount)
+		out[i] = in[j] + (((in[j+1] - in[j]) * frac) >> 16);
+	    else
+		out[i] = in[j];
+	}
+    }
+}
+
+
 //
 // This function loads the sound data from the WAD lump,
 //  for single sound.
@@ -207,6 +248,8 @@ getsfx
     int                 paddedsize;
     char                name[20];
     int                 sfxlump;
+    int                 rate;
+    int                 count;
 
     
     // Get the sound data from the WAD, allocate lump
@@ -238,9 +281,14 @@ getsfx
     
     sfx = (unsigned char*)W_CacheLumpNum( sfxlump, PU_STATIC );
 
+    rate = size >= 8 ? sfx[2] | (sfx[3] << 8) : SAMPLERATE;
+    count = size - 8;
+    if (rate > 0 && rate != SAMPLERATE)
+	count = (int) ((long long) (size-8) * SAMPLERATE / rate);
+
     // Pads the sound effect out to the mixing buffer size.
     // The original realloc would interfere with zone memory.
-    paddedsize = ((size-8 + (SAMPLECOUNT-1)) / SAMPLECOUNT) * SAMPLECOUNT;
+    paddedsize = ((count + (SAMPLECOUNT-1)) / SAMPLECOUNT) * SAMPLECOUNT;
 
     // Allocate from zone memory.
     paddedsfx = (unsigned char*)Z_Malloc( paddedsize+8, PU_STATIC, 0 );
@@ -249,8 +297,14 @@ getsfx
     //  which does not kick in in the soundserver.
 
     // Now copy and pad.
-    memcpy(  paddedsfx, sfx, size );
-    for (i=size ; i<paddedsize+8 ; i++)
+    if (count == size-8)
+	memcpy(  paddedsfx, sfx, size );
+    else
+    {
+	memcpy(  paddedsfx, sfx, 8 );
+	resamplesfx (sfx+8, size-8, rate, paddedsfx+8, count);
+    }
+    for (i=count+8 ; i<paddedsize+8 ; i++)
         paddedsfx[i] = 128;
 
     // Remove the cached lump.

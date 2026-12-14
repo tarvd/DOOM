@@ -50,6 +50,7 @@ static const char rcsid[] = "$Id: d_main.c,v 1.8 1997/02/03 22:45:09 b1 Exp $";
 
 #include "z_zone.h"
 #include "w_wad.h"
+#include "m_swap.h"
 #include "s_sound.h"
 #include "v_video.h"
 
@@ -554,6 +555,72 @@ void D_AddFile (char *file)
     wadfiles[numwadfiles] = newfile;
 }
 
+static void IdentifyIwad (char* path)
+{
+    FILE*		f;
+    wadinfo_t	header;
+    filelump_t*	lumps;
+    int		numlumps;
+    int		i;
+    boolean	map01 = false;
+    boolean	e4m1 = false;
+    boolean	e2m1 = false;
+    char*	name;
+
+    f = fopen (path, "rb");
+    if (!f)
+	I_Error ("-iwad: can't open %s", path);
+    if (fread (&header, sizeof(header), 1, f) != 1
+	|| strncmp (header.identification, "IWAD", 4))
+	I_Error ("-iwad: %s is not an IWAD", path);
+
+    numlumps = LONG(header.numlumps);
+    if (numlumps <= 0 || numlumps > 1<<20
+	|| fseek (f, LONG(header.infotableofs), SEEK_SET))
+	I_Error ("-iwad: %s has a bad lump directory", path);
+    lumps = malloc (numlumps * sizeof(filelump_t));
+    if (!lumps
+	|| fread (lumps, sizeof(filelump_t), numlumps, f) != (size_t) numlumps)
+	I_Error ("-iwad: %s has a bad lump directory", path);
+    fclose (f);
+
+    for (i=0 ; i<numlumps ; i++)
+    {
+	if (!strncasecmp (lumps[i].name, "MAP01", 8))
+	    map01 = true;
+	else if (!strncasecmp (lumps[i].name, "E4M1", 8))
+	    e4m1 = true;
+	else if (!strncasecmp (lumps[i].name, "E2M1", 8))
+	    e2m1 = true;
+    }
+    free (lumps);
+
+    name = path + strlen (path);
+    while (name > path && name[-1] != '/' && name[-1] != '\\')
+	name--;
+
+    if (map01)
+    {
+	gamemode = commercial;
+	gamemission = doom2;
+	if (!strcasecmp (name, "plutonia.wad"))
+	    gamemission = pack_plut;
+	else if (!strcasecmp (name, "tnt.wad"))
+	    gamemission = pack_tnt;
+	else if (!strcasecmp (name, "doom2f.wad"))
+	    language = french;
+    }
+    else if (e4m1)
+	gamemode = retail;
+    else if (e2m1)
+	gamemode = registered;
+    else
+	gamemode = shareware;
+
+    D_AddFile (path);
+}
+
+
 //
 // IdentifyVersion
 // Checks availability of IWAD files by name,
@@ -571,6 +638,7 @@ void IdentifyVersion (void)
     char*	doom2fwad;
     char*	plutoniawad;
     char*	tntwad;
+    int		p;
 
 #ifdef NORMALUNIX
     char *home;
@@ -659,6 +727,13 @@ void IdentifyVersion (void)
 	D_AddFile (DEVMAPS"cdata/texture1.lmp");
 	D_AddFile (DEVMAPS"cdata/pnames.lmp");
 	strcpy (basedefault,DEVDATA"default.cfg");
+	return;
+    }
+
+    p = M_CheckParm ("-iwad");
+    if (p && p < myargc-1)
+    {
+	IdentifyIwad (myargv[p+1]);
 	return;
     }
 

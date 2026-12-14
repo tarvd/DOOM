@@ -43,6 +43,7 @@ cd linuxdoom-1.10
 
 | Option | Effect |
 |---|---|
+| `-iwad file` | The game data to play, for example `-iwad C:\DOOM\tnt.wad`. Without it, the game looks in `DOOMWADDIR` or the current folder for `doom2.wad`, `plutonia.wad`, `tnt.wad`, `doomu.wad`, `doom.wad` or `doom1.wad`, in that order |
 | `-warp E M` | Start at episode E, map M (DOOM). For DOOM II: `-warp M` |
 | `-skill N` | Difficulty 1 to 5 |
 | `-2`, `-3`, `-4` | Window scale (default 3: 960x600) |

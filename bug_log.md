@@ -14,6 +14,7 @@ A bug keeps its number when it moves from open to resolved.
 | # | Name | Description |
 |---|---|---|
 | 12 | Sound effects don't pan, stop or report their state | (Linux source) Three sound functions in `i_sound.c` are stubs. `I_UpdateSoundParams` (`:704`) does nothing, so a sound keeps the volume and left/right position it had when it started. `I_StopSound` (`:520`) does nothing, so the game can't cut a sound off. `I_SoundIsPlaying` (`:532`) compares a sound handle with a tic count, which is meaningless, so `S_UpdateSounds` frees its channels at the wrong times. On DOS, the DMX sound library provided these functions. |
+| 20 | Widescreen graphics in the re-release IWADs aren't drawn | (DOS) The 2024 re-release IWADs (`doom.wad`, `doom2.wad`, `tnt.wad`, `plutonia.wad`) widen some full-screen graphics: `STBAR` is 576x32, and `TITLEPIC`, `CREDIT`, `HELP`/`HELP1`, `INTERPIC`, `BOSSBACK` (and in `doom.wad` `WIMAP0`–`WIMAP2`, `VICTORY2`, `PFUB2`, `ENDPIC`) are 560x200. `V_DrawPatch` (`v_video.c`) refuses any patch wider than `SCREENWIDTH` (320) with "Patch at 0,0 exceeds LFB" and draws nothing. So the status bar background is never drawn into its buffer (`screens[4]`, `st_stuff.c`) and shows leftover memory as coloured noise, and the other screens are skipped too. Nothing is written out of bounds. The original IWADs (`doomu.wad`) use 320-wide graphics and aren't affected; the DOS exe couldn't draw these either. |
 
 ## Resolved bugs
 

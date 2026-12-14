@@ -663,9 +663,13 @@ void F_BunnyScroll (void)
     char	name[10];
     int		stage;
     static int	laststage;
+    int		p1width;
+    int		offset;
 		
     p1 = W_CacheLumpName ("PFUB2", PU_LEVEL);
     p2 = W_CacheLumpName ("PFUB1", PU_LEVEL);
+    p1width = SHORT(p1->width);
+    offset = p1width > 320 ? (p1width - 320) / 2 : 0;
 
     V_MarkRect (0, 0, SCREENWIDTH, SCREENHEIGHT);
 	
@@ -677,10 +681,10 @@ void F_BunnyScroll (void)
 		
     for ( x=0 ; x<SCREENWIDTH ; x++)
     {
-	if (x+scrolled < 320)
-	    F_DrawPatchCol (x, p1, x+scrolled);
+	if (x+scrolled+offset < p1width)
+	    F_DrawPatchCol (x, p1, x+scrolled+offset);
 	else
-	    F_DrawPatchCol (x, p2, x+scrolled - 320);		
+	    F_DrawPatchCol (x, p2, x+scrolled+offset - p1width);		
     }
 	
     if (finalecount < 1130)

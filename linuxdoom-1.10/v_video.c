@@ -218,9 +218,23 @@ V_DrawPatch
 	 
     y -= SHORT(patch->topoffset); 
     x -= SHORT(patch->leftoffset); 
+
+    col = 0;
+    w = SHORT(patch->width);
+    if (w > SCREENWIDTH)
+    {
+	x -= (w - SCREENWIDTH) / 2;
+	if (x < 0)
+	{
+	    col = -x;
+	    x = 0;
+	}
+	if (x + w - col > SCREENWIDTH)
+	    w = SCREENWIDTH - x + col;
+    }
 #ifdef RANGECHECK 
     if (x<0
-	||x+SHORT(patch->width) >SCREENWIDTH
+	||x+w-col >SCREENWIDTH
 	|| y<0
 	|| y+SHORT(patch->height)>SCREENHEIGHT 
 	|| (unsigned)scrn>4)
@@ -233,12 +247,9 @@ V_DrawPatch
 #endif 
  
     if (!scrn)
-	V_MarkRect (x, y, SHORT(patch->width), SHORT(patch->height)); 
+	V_MarkRect (x, y, w-col, SHORT(patch->height)); 
 
-    col = 0; 
     desttop = screens[scrn]+y*SCREENWIDTH+x; 
-	 
-    w = SHORT(patch->width); 
 
     for ( ; col<w ; x++, col++, desttop++)
     { 

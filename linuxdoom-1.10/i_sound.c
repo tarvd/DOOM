@@ -267,6 +267,53 @@ getsfx
 
 
 
+static void
+setchannelvolume
+( int		slot,
+  int		volume,
+  int		seperation )
+{
+    int		rightvol;
+    int		leftvol;
+
+    // Separation, that is, orientation/stereo.
+    //  range is: 1 - 256
+    seperation += 1;
+
+    // Per left/right channel.
+    //  x^2 seperation,
+    //  adjust volume properly.
+    leftvol =
+	volume - ((volume*seperation*seperation) >> 16); ///(256*256);
+    seperation = seperation - 257;
+    rightvol =
+	volume - ((volume*seperation*seperation) >> 16);	
+
+    // Sanity check, clamp volume.
+    if (rightvol < 0 || rightvol > 127)
+	I_Error("rightvol out of bounds");
+    
+    if (leftvol < 0 || leftvol > 127)
+	I_Error("leftvol out of bounds");
+    
+    // Get the proper lookup table piece
+    //  for this volume level???
+    channelleftvol_lookup[slot] = &vol_lookup[leftvol*256];
+    channelrightvol_lookup[slot] = &vol_lookup[rightvol*256];
+}
+
+
+static int findchannel (int handle)
+{
+    int		i;
+
+    for (i=0 ; i<NUM_CHANNELS ; i++)
+	if (channels[i] && channelhandles[i] == handle)
+	    return i;
+    return -1;
+}
+
+
 //
 // This function adds a sound to the
 //  list of currently active sounds,
@@ -289,9 +336,6 @@ addsfx
     int		oldest = gametic;
     int		oldestnum = 0;
     int		slot;
-
-    int		rightvol;
-    int		leftvol;
 
     // Chainsaw troubles.
     // Play these sound effects only one at a time.
@@ -360,30 +404,7 @@ addsfx
     // Should be gametic, I presume.
     channelstart[slot] = gametic;
 
-    // Separation, that is, orientation/stereo.
-    //  range is: 1 - 256
-    seperation += 1;
-
-    // Per left/right channel.
-    //  x^2 seperation,
-    //  adjust volume properly.
-    leftvol =
-	volume - ((volume*seperation*seperation) >> 16); ///(256*256);
-    seperation = seperation - 257;
-    rightvol =
-	volume - ((volume*seperation*seperation) >> 16);	
-
-    // Sanity check, clamp volume.
-    if (rightvol < 0 || rightvol > 127)
-	I_Error("rightvol out of bounds");
-    
-    if (leftvol < 0 || leftvol > 127)
-	I_Error("leftvol out of bounds");
-    
-    // Get the proper lookup table piece
-    //  for this volume level???
-    channelleftvol_lookup[slot] = &vol_lookup[leftvol*256];
-    channelrightvol_lookup[slot] = &vol_lookup[rightvol*256];
+    setchannelvolume (slot, volume, seperation);
 
     // Preserve sound SFX id,
     //  e.g. for avoiding duplicates of chainsaw.
@@ -519,20 +540,16 @@ I_StartSound
 
 void I_StopSound (int handle)
 {
-  // You need the handle returned by StartSound.
-  // Would be looping all channels,
-  //  tracking down the handle,
-  //  an setting the channel to zero.
-  
-  // UNUSED.
-  handle = 0;
+    int		slot = findchannel (handle);
+
+    if (slot >= 0)
+	channels[slot] = 0;
 }
 
 
 int I_SoundIsPlaying(int handle)
 {
-    // Ouch.
-    return gametic < handle;
+    return findchannel (handle) >= 0;
 }
 
 
@@ -707,13 +724,10 @@ I_UpdateSoundParams
   int	sep,
   int	pitch)
 {
-  // I fail too see that this is used.
-  // Would be using the handle to identify
-  //  on which channel the sound might be active,
-  //  and resetting the channel parameters.
+    int		slot = findchannel (handle);
 
-  // UNUSED.
-  handle = vol = sep = pitch = 0;
+    if (slot >= 0)
+	setchannelvolume (slot, vol, sep);
 }
 
 

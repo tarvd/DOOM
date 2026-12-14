@@ -36,6 +36,7 @@ rcsid[] = "$Id: s_sound.c,v 1.6 1997/02/03 22:45:12 b1 Exp $";
 
 #include "z_zone.h"
 #include "m_random.h"
+#include "m_argv.h"
 #include "w_wad.h"
 
 #include "doomdef.h"
@@ -116,6 +117,8 @@ static int		sfxMixVolume = 15*8;
 // Maximum volume of music. Useless so far.
 int 		snd_MusicVolume = 15; 
 
+static boolean		pitchshift;
+
 
 
 // whether songs are mus_paused
@@ -169,6 +172,7 @@ void S_Init
 
   // Whatever these did with DMX, these are rather dummies now.
   I_SetChannels();
+  pitchshift = M_CheckParm ("-pitchshift") != 0;
   
   S_SetSfxVolume(sfxVolume);
   // No music with Linux - another dummy.
@@ -325,7 +329,11 @@ S_StartSoundAtVolume
   }
   
   // hacks to vary the sfx pitches
-  if (sfx_id >= sfx_sawup
+  if (!pitchshift)
+  {
+    pitch = NORM_PITCH;
+  }
+  else if (sfx_id >= sfx_sawup
       && sfx_id <= sfx_sawhit)
   {	
     pitch += 8 - (M_Random()&15);

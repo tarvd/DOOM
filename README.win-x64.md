@@ -50,6 +50,7 @@ cd linuxdoom-1.10
 | `-aspect` | Stretch to 4:3, the shape on 1993 monitors |
 | `-nomouse` | Don't capture the mouse |
 | `-novsync` | Don't wait for the display refresh. Can tear |
+| `-pitchshift` | Give sound effects a random pitch each time they play, as the Linux source did |
 | `-file x.wad` | Load extra WADs |
 | `-nomonsters`, `-fast`, `-respawn` | Gameplay variations |
 
